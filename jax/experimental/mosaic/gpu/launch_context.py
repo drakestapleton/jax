@@ -1388,8 +1388,7 @@ class LaunchContext:
         raise ValueError("Async copies only support striding up to 5 dimensions")
     del squeezed_dims
 
-    # pyrefly: ignore[redefinition]
-    dyn_base_indices: list[ir.Value] = list(dyn_base_indices)
+    dyn_base_indices_list: list[ir.Value] = list(dyn_base_indices)
     slice_shape = list(slice_shape)
     assert all(d == 1 for d in slice_shape[:num_squeezed_dims])
 
@@ -1408,7 +1407,9 @@ class LaunchContext:
         nonlocal smem_ref
         slice_shape[dim] //= num_chunks
         block_offset = arith.muli(idx, c(slice_shape[dim], index))
-        dyn_base_indices[dim] = arith.addi(dyn_base_indices[dim], block_offset)
+        dyn_base_indices_list[dim] = arith.addi(
+            dyn_base_indices_list[dim], block_offset
+        )
         if smem_ref is not None:
           smem_ref = utils.memref_slice(
               smem_ref,
@@ -1449,7 +1450,7 @@ class LaunchContext:
     self._check_tma_strides_and_swizzle(
         gmem_strides, slice_shape, swizzle, element_bitwidth
     )
-    return (smem_ref, slice_shape, dyn_base_indices, gmem_transform)
+    return (smem_ref, slice_shape, dyn_base_indices_list, gmem_transform)
 
   def _check_tma_strides_and_swizzle(
       self,
@@ -1745,7 +1746,7 @@ class LaunchContext:
         if gmem_transform != (TileTransform(tiling),):
           raise NotImplementedError(gmem_transform)
         layout = fa.tiled_copy_smem_gmem_layout(
-            *smem_ref_ty.shape[-4:-2], swizzle, element_bitwidth  # pyrefly: ignore[bad-argument-count]
+            smem_ref_ty.shape[-4], smem_ref_ty.shape[-3], swizzle, element_bitwidth
         )
         dst_tiled_strides = [
             arith.constant(i32, s)

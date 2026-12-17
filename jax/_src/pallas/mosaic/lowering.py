@@ -822,24 +822,23 @@ class MosaicGridMapping:
     )
     if dimension_semantics is None:
       dimension_semantics = ("arbitrary",) * len(user_grid)
-    # pyrefly: ignore[redefinition]
-    dimension_semantics: tuple[str, ...] = tuple(
+    canonical_dimension_semantics: tuple[str, ...] = tuple(
         _canonicalize_dimension_semantic(s) for s in dimension_semantics
     )
-    if len(user_grid) != len(dimension_semantics):
+    if len(user_grid) != len(canonical_dimension_semantics):
       raise ValueError(
           "Length of grid does not match length of dimension semantics."
-          f" len(grid)={len(user_grid)}, {len(dimension_semantics)=}"
+          f" len(grid)={len(user_grid)}, {len(canonical_dimension_semantics)=}"
       )
-    assert len(self.vmapped_dims) + len(dimension_semantics) == len(
+    assert len(self.vmapped_dims) + len(canonical_dimension_semantics) == len(
         self.grid
     ), (
-        f"Misconfigured grid: {self.vmapped_dims=}, {dimension_semantics=},"
-        f" {self.grid=}"
+        f"Misconfigured grid: {self.vmapped_dims=},"
+        f" {canonical_dimension_semantics=}, {self.grid=}"
     )
     # dimension_semantics is user provided and won't take into account vmap
     # dimensions. Here we add in parallel dimensions for the vmaps.
-    semantics_iter = iter(dimension_semantics)
+    semantics_iter = iter(canonical_dimension_semantics)
     self._dimension_semantics = tuple(
         next(semantics_iter) if i not in self.vmapped_dims else "parallel"
         for i in range(len(self.grid))

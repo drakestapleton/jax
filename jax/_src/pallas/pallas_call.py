@@ -1308,7 +1308,10 @@ def _pallas_call(
             f"[0, {len(flat_out_avals)})")
       in_aval = flat_in_avals[i_idx]
       out_aval = flat_out_avals[o_idx]
-      if in_aval.shape != out_aval.shape or in_aval.dtype != out_aval.dtype:  # pyrefly: ignore[missing-attribute]
+      if (
+          getattr(in_aval, "shape") != getattr(out_aval, "shape")
+          or getattr(in_aval, "dtype") != getattr(out_aval, "dtype")
+      ):
         raise ValueError(
             f"input_output_aliases contains the mapping '{i_idx}:{o_idx}' "
             f"referring to input{tree_util.keystr(in_paths[i_idx])} with "

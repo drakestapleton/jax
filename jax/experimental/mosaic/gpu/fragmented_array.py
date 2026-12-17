@@ -500,13 +500,13 @@ class TiledLayout:
     Inverse to `registers_shape`.
     """
     tiled_tiling = self.tiled_tiling_shape
-    shape: list[int] = list(shape)  # pyrefly: ignore[redefinition]
+    shape_list: list[int] = list(shape)
     for d in self.partitioned_warp_dims:
-      shape[d] = tiled_tiling[d]
+      shape_list[d] = tiled_tiling[d]
     for d in self.partitioned_lane_dims:
-      shape[d] = tiled_tiling[d]
-    shape[self.vector_dim] = tiled_tiling[self.vector_dim]
-    return self.tiling.untile_shape(tuple(shape))
+      shape_list[d] = tiled_tiling[d]
+    shape_list[self.vector_dim] = tiled_tiling[self.vector_dim]
+    return self.tiling.untile_shape(tuple(shape_list))
 
   def _delinearize_index(
       self, idx: ir.Value, dims: tuple[int | Replicated | Unreduced, ...]
@@ -6021,7 +6021,7 @@ def copy_tiled(src: ir.Value, dst: ir.Value, swizzle: int = 16):
           f" {gmem_ty.shape} by (8, {swizzle_elems})), but got {smem_ty.shape}"
       )
     layout = tiled_copy_smem_gmem_layout(
-        *smem_ty.shape[-4:-2], swizzle, bitwidth  # pyrefly: ignore[bad-argument-count]
+        smem_ty.shape[-4], smem_ty.shape[-3], swizzle, bitwidth
     )
     if utils.is_smem_ref(src_ty):
       regs = FragmentedArray.load_tiled(src, swizzle, is_signed=is_signed, layout=layout)

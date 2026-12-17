@@ -286,13 +286,13 @@ def planar_snake(
       isinstance(shape[1 - minor_dim], int)
       and shape[1 - minor_dim] & (shape[1 - minor_dim] - 1) == 0
   )
-  tile_width = jnp.int32(tile_width)  # pyrefly: ignore[bad-assignment]
+  tile_width_arr = jnp.int32(tile_width)
   major_size = jnp.int32(shape[1 - minor_dim])
   minor_size = jnp.int32(shape[minor_dim])
-  tile_size = tile_width * major_size
+  tile_size = tile_width_arr * major_size
 
   lax_divmod = lambda a, b: (lax.div(a, b), lax.rem(a, b))
-  num_full_tiles, last_tile_width = lax_divmod(minor_size, tile_width)
+  num_full_tiles, last_tile_width = lax_divmod(minor_size, tile_width_arr)
   is_full_tile = lin_idx < num_full_tiles * tile_size
 
   # If `tile_width` is a power of 2, we branch, as we expect the first branch
@@ -301,7 +301,7 @@ def planar_snake(
     tile_idx, lin_idx_within_tile = lax_divmod(lin_idx, tile_size)
     major, minor_within_tile = lax.cond(
         is_full_tile,
-        lambda: lax_divmod(lin_idx_within_tile, tile_width),
+        lambda: lax_divmod(lin_idx_within_tile, tile_width_arr),
         lambda: lax_divmod(lin_idx_within_tile, last_tile_width),
     )
   else:
@@ -309,7 +309,7 @@ def planar_snake(
     def full():
       # We express the calculation differently here so if `major_size` is a
       # power of two, at least one of the divmods will be cheap.
-      line_idx, minor = lax_divmod(lin_idx, tile_width)
+      line_idx, minor = lax_divmod(lin_idx, tile_width_arr)
       tile_idx, major = lax_divmod(line_idx, major_size)
       return tile_idx, major, minor
 
@@ -325,7 +325,7 @@ def planar_snake(
 
   is_even_tile = lax.rem(tile_idx, jnp.int32(2)) == 0
   major = lax.select(is_even_tile, major, major_size - 1 - major)
-  minor = tile_idx * tile_width + minor_within_tile
+  minor = tile_idx * tile_width_arr + minor_within_tile
   return (minor, major) if minor_dim == 0 else (major, minor)
 
 

@@ -1000,42 +1000,48 @@ def _array_from_process_local_data(
         f" {processed_sharding} of type {type(processed_sharding)}")
   local_shape = local_data.shape
   if global_shape is None:
-    global_shape = local_to_global_shape(  # pyrefly: ignore[bad-assignment]
+    resolved_global_shape = local_to_global_shape(
         processed_sharding, local_shape)
-    assert global_shape is not None
-    if None in global_shape:
+    assert resolved_global_shape is not None
+    if None in resolved_global_shape:
       raise ValueError(
           "Unable to compute global_shape due to non-uniform sharding."
-          f" Specify global shape directly. Partially computed {global_shape=}."
+          f" Specify global shape directly. Partially computed"
+          f" global_shape={resolved_global_shape!r}."
       )
+    global_shape_tuple: Shape = tuple(
+        d for d in resolved_global_shape if d is not None
+    )
   elif None in global_shape:
     raise ValueError(f"{global_shape=} has Nones. This is not supported.")
+  else:
+    global_shape_tuple = global_shape
   full_dim = []
   for i, (data_dim, global_dim) in enumerate(
-      zip(local_data.shape, global_shape)
+      zip(local_data.shape, global_shape_tuple)
   ):
     full_dim.append(data_dim == global_dim)
     if data_dim != global_dim:
       process_slice = num_addressable_indices(
-          processed_sharding, i, global_shape)
+          processed_sharding, i, global_shape_tuple)
       if process_slice != data_dim:
         raise ValueError(
             "Invalid host data, each dimension should match either global or "
             f"process shape. In dimension {i}, the process data has {data_dim} "
             f"elements. Process addresses {process_slice} elements and "
-            f"{global_shape=}."
+            f"global_shape={global_shape_tuple!r}."
         )
   addressable_shards = processed_sharding.addressable_devices_indices_map(
-      global_shape)
+      global_shape_tuple)
   shard = next(iter(addressable_shards.values()))
   assert shard is not None
-  shard_shape = _get_shape_from_index(shard, global_shape)
-  slices_for_each_dim: list[list[int]] = [[] for _ in global_shape]
+  shard_shape = _get_shape_from_index(shard, global_shape_tuple)
+  slices_for_each_dim: list[list[int]] = [[] for _ in global_shape_tuple]
   for shard_index in addressable_shards.values():
     assert shard_index is not None
     for i, slc in enumerate(shard_index):
       slices_for_each_dim[i].append(slc.start or 0)
-  for i in range(len(global_shape)):
+  for i in range(len(global_shape_tuple)):
     slices_for_each_dim[i] = sorted(set(slices_for_each_dim[i]))
 
   @functools.lru_cache(maxsize=4096)
@@ -1054,7 +1060,7 @@ def _array_from_process_local_data(
     )
     return local_data[tuple(data_slice)]
 
-  return make_array_from_callback(global_shape, sharding, cb)
+  return make_array_from_callback(global_shape_tuple, sharding, cb)
 
 
 def make_array_from_single_device_arrays(

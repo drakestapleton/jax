@@ -747,9 +747,10 @@ def _transpose_jaxpr(jaxpr: core.Jaxpr, specs, in_avals, out_zeros):
   in_lin = [k is not None for k, _ in specs]
   ct_avals = [a.to_ct_aval() for a, zero in zip(jaxpr.out_avals, out_zeros)
               if not zero]
-  cell = lambda: None
+  out_tree: PyTreeDef | None = None
 
   def transposed(*args_flat):
+    nonlocal out_tree
     primals_refs, out_cts_flat = split_list(args_flat, [len(in_avals)])
     args = ad.unproject_accums(specs, primals_refs)
     ins_flat, accums = partition_list(in_lin, args)
@@ -769,14 +770,15 @@ def _transpose_jaxpr(jaxpr: core.Jaxpr, specs, in_avals, out_zeros):
     logs = ad.backward_pass3(lin_jaxpr, False, lin_jaxpr.consts,
                              [*consts, *accums], out_cts)
     cts = [x.freeze() if isinstance(x, ad.ValAccum) else None for x in args]
-    outs, cell.out_tree = tree_flatten((cts, logs))  # pyrefly: ignore[missing-attribute]
+    outs, out_tree = tree_flatten((cts, logs))
     return outs
 
   dbg = jaxpr.debug_info.with_unknown_names()
   in_avals_flat_tree = ft.flatten(((*in_avals, *ct_avals), {}))
   transposed_closed_jaxpr, _ = pe.trace_to_jaxpr(
       transposed, in_avals_flat_tree, dbg)
-  return transposed_closed_jaxpr, cell.out_tree  # pyrefly: ignore[missing-attribute]
+  assert out_tree is not None
+  return transposed_closed_jaxpr, out_tree
 
 def remat_vmap(axis_data, args, dims, *, jaxpr, prevent_cse, **params):
   assert not jaxpr.constvars
@@ -831,17 +833,19 @@ def _remat_lowering(
     policy,
 ):
   if isinstance(prevent_cse, bool):
-    prevent_cse = (prevent_cse,) * len(ctx.avals_in)  # pyrefly: ignore[bad-assignment]
-  assert isinstance(prevent_cse, tuple)
-  if differentiated and any(prevent_cse):
-    _, barrier_avals = partition_list(prevent_cse, ctx.avals_in)
-    other_args, barrier_args = partition_list(prevent_cse, args)
+    prevent_cse_tuple: tuple[bool, ...] = (prevent_cse,) * len(ctx.avals_in)
+  else:
+    assert isinstance(prevent_cse, tuple)
+    prevent_cse_tuple = prevent_cse
+  if differentiated and any(prevent_cse_tuple):
+    _, barrier_avals = partition_list(prevent_cse_tuple, ctx.avals_in)
+    other_args, barrier_args = partition_list(prevent_cse_tuple, args)
     barrier_lowering = mlir.lower_fun(
         lax_internal.optimization_barrier_p.bind, multiple_results=True)
     barrier_results = barrier_lowering(
         ctx.replace(avals_in=barrier_avals, avals_out=barrier_avals),
         *barrier_args)
-    args = merge_lists(prevent_cse, other_args, barrier_results)
+    args = merge_lists(prevent_cse_tuple, other_args, barrier_results)
   outs, tokens_out = mlir.jaxpr_subcomp(
       ctx.module_context, jaxpr, ctx.name_stack.extend('checkpoint'),
       ctx.tokens_in, (), *args, dim_var_values=ctx.dim_var_values,
@@ -1239,8 +1243,8 @@ class RematTraced(HiPrim):
     return (primals_out, (primals_, Static(prevent_cse), rem, tuple(out_nzs)),
             list(out_nzs))
 
-  def linearized(self, primals_rem, *tangents):  # pyrefly: ignore[bad-param-name-override]
-    primals, prevent_cse, rem, out_nzs = primals_rem
+  def linearized(self, residuals, *tangents):
+    primals, prevent_cse, rem, out_nzs = residuals
     primals, rem = _barrier_replay(primals, rem, prevent_cse.val)
     lin = rem(*primals)
     tangents = map(ad_util.instantiate, tangents)  # TODO
@@ -1254,7 +1258,7 @@ class RematTraced(HiPrim):
     return RematTraced(jaxpr_batched, self.policy,
                        self.prevent_cse)(*args), out_dims
 
-  def remat(self, trace, *args):  # pyrefly: ignore[bad-param-name-override]
+  def remat(self, trace, *args):
     traced = core.jaxpr_as_fun(self.jaxpr)
     out, rem_ = remat_transform(trace.policy, traced, *args,
                                 custom_vjp_rules=trace.custom_vjp_rules)

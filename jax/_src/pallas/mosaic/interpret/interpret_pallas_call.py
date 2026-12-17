@@ -395,10 +395,10 @@ def _allocate_buffer(
   Returns:
     Integer id for the allocated buffer.
   """
-  device_id: int = int(device_id)  # pyrefly: ignore[redefinition]
+  device_id_int: int = int(device_id)
   memory_space_str = TPU_MEMORY_SPACE_NAMES[int(memory_space)]
   value = np.array(val)
-  del memory_space, val
+  del device_id, memory_space, val
 
   shared_memory = _get_shared_memory()
 
@@ -421,16 +421,16 @@ def _allocate_buffer(
 
   local_core_id_to_buffer_id: dict[int, int] = {}
   for lci in local_core_ids:
-    buffer_id = shared_memory.get_next_buffer_id((device_id, lci))
+    buffer_id = shared_memory.get_next_buffer_id((device_id_int, lci))
     local_core_id_to_buffer_id[lci] = buffer_id
     if memory_space_str == 'hbm':
       # If allocating in HBM (only possible at kernel entry), allocate a single
       # device-wide buffer keyed under core ID 0. Each local core calls
       # `get_next_buffer_id` so buffer IDs stay aligned across cores, while
       # `allocate_buffer` is a no-op once the key exists.
-      key = (memory_space_str, buffer_id, device_id, 0)
+      key = (memory_space_str, buffer_id, device_id_int, 0)
     else:
-      key = (memory_space_str, buffer_id, device_id, lci)
+      key = (memory_space_str, buffer_id, device_id_int, lci)
       if len(local_core_id_to_buffer_id) > 0:
         # If we are allocating more than one buffer, we must make additional
         # copies of `val` so that each buffer is a distinct ndarray.
@@ -443,7 +443,7 @@ def _allocate_buffer(
           value=value,
           logical_shape=logical_shape,
           logging_info=interpret_utils.TPULoggingInfo(
-              device_id=device_id,
+              device_id=device_id_int,
               local_core_id=lci,
               source_info=source_info,
           ),
@@ -545,21 +545,21 @@ def _allocate_semaphores(
   Returns:
     Array of semaphore ids.
   """
-  device_id: int = int(device_id)  # pyrefly: ignore[redefinition]
-  shape: tuple[int, ...] = tuple(map(int, shape))  # pyrefly: ignore[redefinition]
-  num_semaphores = math.prod(shape)
+  device_id_int: int = int(device_id)
+  shape_tuple: tuple[int, ...] = tuple(map(int, shape))
+  num_semaphores = math.prod(shape_tuple)
 
   shared_memory = _get_shared_memory()
 
   if local_core_id is None:
     local_core_id_int = 0
-    global_core_ids = shared_memory.get_global_core_ids(device_id)
+    global_core_ids = shared_memory.get_global_core_ids(device_id_int)
   else:
     local_core_id_int = int(local_core_id)
     global_core_ids = (
-        shared_memory.get_global_core_id(device_id, local_core_id_int),
+        shared_memory.get_global_core_id(device_id_int, local_core_id_int),
     )
-  del local_core_id
+  del device_id, local_core_id, shape
 
   global_core_id_to_semaphore_id = {}
   for gci in global_core_ids:
@@ -567,7 +567,7 @@ def _allocate_semaphores(
     global_core_id_to_semaphore_id[gci] = semaphore_id
 
   global_core_id = shared_memory.get_global_core_id(
-      device_id, local_core_id_int
+      device_id_int, local_core_id_int
   )
   # The semaphore ids should always be kept in sync across all cores.
   assert all(
@@ -579,7 +579,7 @@ def _allocate_semaphores(
   semaphore_id = global_core_id_to_semaphore_id[global_core_id]
   return token, np.arange(
       semaphore_id, semaphore_id + num_semaphores, dtype=np.int32
-  ).reshape(shape)
+  ).reshape(shape_tuple)
 
 
 TPU_MEMORY_SPACE_IDXS: dict[

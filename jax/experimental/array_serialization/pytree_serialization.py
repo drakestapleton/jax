@@ -147,29 +147,29 @@ def _set_up_destination(root: str | PathLike[str], overwrite: bool,
                         pytree_repr: dict[str, Any], distinct_locations: bool,
                         sync_key: str | None) -> dict[str, Any]:
   """Inspect the destination, set it up for writing, potentially read existing data."""
-  root = _norm_path(root)
+  root_path = _norm_path(root)
   if overwrite:
-    if root.exists() and len(list(root.iterdir())) > 0:  # pyrefly: ignore[missing-attribute]
+    if root_path.exists() and len(list(root_path.iterdir())) > 0:
       # check that we're only deleting things that come from JAX
       # refuse to rm directories containing additional entries
       extra_member_paths = [
-          path for path in list(root.iterdir()) if path.name not in  # pyrefly: ignore[missing-attribute]
+          path for path in list(root_path.iterdir()) if path.name not in
           (_PYTREEDEF_FILE, _ARCHIVE_NAME, _ARRAY_STORE_DIRNAME)]
 
       if len(extra_member_paths) != 0:
         raise RuntimeError(
             "Refusing to work on a directory that is not a previous checkpoint."
             f" Unrecognized paths: {extra_member_paths}. Remove them manually"
-            f" if you're sure you want to use {root} as the checkpoint"
+            f" if you're sure you want to use {root_path} as the checkpoint"
             " directory.")
 
-      if (jax.process_index() == 0 or distinct_locations) and root.exists():  # pyrefly: ignore[missing-attribute]
-        _rm_dir(root)
+      if (jax.process_index() == 0 or distinct_locations) and root_path.exists():
+        _rm_dir(root_path)
     _sync_on_key(sync_key, "overwrite")
     return pytree_repr
   else:
-    if (root.exists() and len(list(root.iterdir())) > 0):  # not empty  # pyrefly: ignore[missing-attribute]
-      raise ValueError(f"Files already exist at path: `{root}`, but you"
+    if (root_path.exists() and len(list(root_path.iterdir())) > 0):  # not empty
+      raise ValueError(f"Files already exist at path: `{root_path}`, but you"
                        f" specified `{overwrite=}`")
     return pytree_repr
 
@@ -183,16 +183,17 @@ def _prepare_directory(root: str | PathLike[str], overwrite: bool,
   Raises:
     RuntimeError: If the destination directory cannot be created.
   """
-  root = _norm_path(root)
+  root_path = _norm_path(root)
   # prepare the destination directory, overwrite destination directory or error
   pytreedef_repr = _set_up_destination(
-      root, overwrite, pytreedef_repr, distinct_locations, sync_key)
+      root_path, overwrite, pytreedef_repr, distinct_locations, sync_key)
 
-  if not _is_remote_path(root) and (distinct_locations
-                                    or jax.process_index() == 0):
-    root.mkdir(exist_ok=True)  # do not make parents, that's too much  # pyrefly: ignore[missing-attribute]
-    if not root.exists() or not root.is_dir():  # pyrefly: ignore[missing-attribute]
-      raise RuntimeError(f"Could not create destination directory at {root}")
+  if not _is_remote_path(root_path) and (distinct_locations
+                                         or jax.process_index() == 0):
+    root_path.mkdir(exist_ok=True)  # do not make parents, that's too much
+    if not root_path.exists() or not root_path.is_dir():
+      raise RuntimeError(
+          f"Could not create destination directory at {root_path}")
   _sync_on_key(sync_key, "mkdir")
   return pytreedef_repr
 
