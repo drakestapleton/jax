@@ -112,15 +112,15 @@ numerical computing tools; the following is just a small sample of what is out t
        - Lineax_
        - Diffrax_
 
-    .. grid-item:: :material-outlined:`storage;2em` **Data loading**
+    .. grid-item:: :material-outlined:`storage;2em` **Data loading & checkpointing**
 
        - Grain_
        - `TensorFlow Datasets`_
        - `Hugging Face Datasets`_
+       - Orbax_
 
     .. grid-item:: :material-regular:`construction;2em` **Miscellaneous tools**
 
-       - Orbax_
        - Chex_
 
     .. grid-item:: :material-regular:`lan;2em` **Probabilistic programming**
